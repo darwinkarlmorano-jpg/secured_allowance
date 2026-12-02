@@ -78,12 +78,33 @@ function captcha(string $scope = 'login'): string {
     }
     return $_SESSION[$key];
 }
+
 function checkCaptcha(string $scope = 'login'): bool {
+    $allowedScopes = ['login', 'register', 'forgot'];
+
+    if (!in_array($scope, $allowedScopes, true)) {
+        return false;
+    }
+
     $key = 'captcha_' . $scope;
-    $ok = hash_equals((string)($_SESSION[$key] ?? ''), strtoupper(trim((string)($_POST['captcha'] ?? ''))));
+
+    $expected = (string)($_SESSION[$key] ?? '');
+    $submitted = strtoupper(trim((string)($_POST['captcha'] ?? '')));
+
+    // Remove the challenge after every verification attempt.
     unset($_SESSION[$key]);
-    return $ok;
+
+    // Accept exactly six characters from the CAPTCHA alphabet.
+    $pattern = '/\A[A-HJ-NP-Z2-9]{6}\z/';
+
+    if (preg_match($pattern, $expected) !== 1 ||
+        preg_match($pattern, $submitted) !== 1) {
+        return false;
+    }
+
+    return hash_equals($expected, $submitted);
 }
+
 function captchaSvg(string $scope = 'login'): string {
     $code = captcha($scope);
     $colors = ['#243b7a', '#3157a6', '#7c3aed', '#0f766e', '#b45309'];
