@@ -184,19 +184,40 @@ function captchaSvg(string $scope = 'login'): string {
     }
     return $svg . '</svg>';
 }
+
 function securityAlertEmail(mysqli $db, string $email, string $subject, int $attempts, string $reason): void {
     $when = date('Y-m-d H:i:s T');
-    $body = "AMS security alert\n\n" .
-        "Reason: {$reason}\n" .
-        "Failed attempts: {$attempts}\n" .
-        "Date and time: {$when}\n" .
-        "IP address: " . clientIp() . "\n" .
-        "Browser/device: " . ($_SERVER['HTTP_USER_AGENT'] ?? 'unknown') . "\n\n" .
-        "If this was not you, reset your password now: http://localhost/secured_allowance/frontend/forgot_password.php\n" .
-        "If you did not request this message, ignore it and consider changing your password.";
-    sendSecurityEmail($email, $subject, $body);
-    audit($db, 'ALERT_EMAIL_SENT', $email, null, $reason);
+
+    // Remove control characters and limit externally supplied text.
+    $reason = trim(preg_replace('/[\r\n\t]+/', ' ', $reason) ?? '');
+    $reason = substr($reason, 0, 200);
+    $userAgent = substr(
+        preg_replace('/[\r\n\t]+/', ' ', $_SERVER['HTTP_USER_AGENT'] ?? 'unknown') ?? 'unknown',
+        0,
+        255
+    );
+
+    $body = "AMS security alert\n\n"
+        . "Reason: {$reason}\n"
+        . "Failed attempts: {$attempts}\n"
+        . "Date and time: {$when}\n"
+        . "IP address: " . clientIp() . "\n"
+        . "Browser/device: {$userAgent}\n\n"
+        . "If this was not you, reset your password using the official application.\n"
+        . "If you did not request this message, consider changing your password.";
+
+    $sent = sendSecurityEmail($email, $subject, $body);
+
+    // Record the actual delivery result instead of assuming it was sent.
+    audit(
+        $db,
+        $sent ? 'ALERT_EMAIL_SENT' : 'ALERT_EMAIL_FAILED',
+        $email,
+        null,
+        $reason
+    );
 }
+
 function issueOtp(mysqli $db, string $email, string $purpose, bool $isResend = false): string { $code = (string)random_int(100000, 999999); $hash = password_hash($code, PASSWORD_DEFAULT); $s = $db->prepare('UPDATE otp_codes SET used_at=NOW() WHERE email=? AND purpose=? AND used_at IS NULL'); $s->bind_param('ss', $email, $purpose); $s->execute(); $s = $db->prepare('INSERT INTO otp_codes(email,purpose,code_hash,expires_at) VALUES(?,?,?,DATE_ADD(NOW(),INTERVAL ? MINUTE))'); $m = OTP_MINUTES; $s->bind_param('sssi', $email, $purpose, $hash, $m); $s->execute();
     $now = time();
     if (!$isResend || empty($_SESSION['otp_meta'][$purpose]) || ($now - (int)$_SESSION['otp_meta'][$purpose]['window_start']) >= 900) {
