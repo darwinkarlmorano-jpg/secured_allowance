@@ -47,6 +47,47 @@ $key = $purpose === 'login'
 $email = strtolower(trim($_SESSION[$key] ?? ''));
 $code = trim($_POST['otp'] ?? '');
 
+// Confirm that the pending login session belongs to the same active account.
+if ($purpose === 'login') {
+    $pendingUserId = filter_var(
+        $_SESSION['pending_login_id'] ?? null,
+        FILTER_VALIDATE_INT
+    );
+
+    if (!$pendingUserId || $pendingUserId < 1) {
+        unset(
+            $_SESSION['pending_login_email'],
+            $_SESSION['pending_login_id'],
+            $_SESSION['pending_login_name'],
+            $_SESSION['pending_login_role']
+        );
+
+        flash('Login verification session expired. Please log in again.', 'error');
+        redirectTo('../frontend/index.php');
+    }
+
+    $checkUser = $conn->prepare(
+        'SELECT id FROM users
+         WHERE id = ? AND email = ? AND is_active = 1 AND email_verified = 1
+         LIMIT 1'
+    );
+
+    $checkUser->bind_param('is', $pendingUserId, $email);
+    $checkUser->execute();
+
+    if (!$checkUser->get_result()->fetch_assoc()) {
+        unset(
+            $_SESSION['pending_login_email'],
+            $_SESSION['pending_login_id'],
+            $_SESSION['pending_login_name'],
+            $_SESSION['pending_login_role']
+        );
+
+        flash('Account verification session is invalid. Please log in again.', 'error');
+        redirectTo('../frontend/index.php');
+    }
+}
+
 // Validate email and OTP
 if (
     !filter_var($email, FILTER_VALIDATE_EMAIL) ||
