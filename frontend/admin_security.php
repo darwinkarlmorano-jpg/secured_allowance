@@ -95,7 +95,7 @@ audit($conn, 'ADMIN_VIEWED_DASHBOARD', $admin['email'] ?? null, (int)$_SESSION['
         </header>
 
         <section class="stats-grid">
-            <div class="stat-card blue"><span>Successful log-ins</span><strong><?php echo number_format((int)$stats['successful']); ?></strong><small>Selected period</small></div>
+            <div class="stat-card blue"><span>Successful log-ins</span><strong id="successful-logins"><?php echo number_format((int)$stats['successful']); ?></strong><small>Selected period</small></div>
             <div class="stat-card orange"><span>Failed log-ins</span><strong><?php echo number_format((int)$stats['failed']); ?></strong><small>Credential and CAPTCHA failures</small></div>
             <div class="stat-card green"><span>Account locks now</span><strong><?php echo number_format($locks ? $locks->num_rows : 0); ?></strong><small>Currently active</small></div>
         </section>
