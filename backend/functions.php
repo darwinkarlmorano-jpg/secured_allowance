@@ -161,7 +161,73 @@ function otpResendStatus(string $purpose): array {
     if ((int)$meta['resends'] >= 3) return ['allowed' => false, 'wait' => 0, 'reason' => 'The resend limit has been reached. Request a new verification flow.'];
     return ['allowed' => true, 'wait' => 0, 'reason' => ''];
 }
-function verifyOtp(mysqli $db, string $email, string $purpose, string $code): bool { $s = $db->prepare('SELECT id,code_hash,attempts FROM otp_codes WHERE email=? AND purpose=? AND used_at IS NULL AND expires_at>NOW() AND attempts<? ORDER BY id DESC LIMIT 1'); $max = OTP_MAX_ATTEMPTS; $s->bind_param('ssi', $email, $purpose, $max); $s->execute(); $r = $s->get_result(); if (!$r->num_rows) return false; $x = $r->fetch_assoc(); if (!password_verify($code, $x['code_hash'])) { $u = $db->prepare('UPDATE otp_codes SET attempts=attempts+1 WHERE id=?'); $u->bind_param('i', $x['id']); $u->execute(); return false; } $u = $db->prepare('UPDATE otp_codes SET used_at=NOW() WHERE id=?'); $u->bind_param('i', $x['id']); $u->execute(); return true; }
+
+function verifyOtp(mysqli $db, string $email, string $purpose, string $code): bool {
+    // OTP must contain exactly six digits.
+    if (!preg_match('/\A[0-9]{6}\z/', $code)) {
+        return false;
+    }
+
+    // Retrieve the latest valid, unused OTP.
+    $s = $db->prepare(
+        'SELECT id, code_hash
+         FROM otp_codes
+         WHERE email = ?
+           AND purpose = ?
+           AND used_at IS NULL
+           AND expires_at > NOW()
+           AND attempts < ?
+         ORDER BY id DESC
+         LIMIT 1'
+    );
+
+    $maxAttempts = OTP_MAX_ATTEMPTS;
+    $s->bind_param('ssi', $email, $purpose, $maxAttempts);
+    $s->execute();
+
+    $result = $s->get_result();
+
+    if (!$result || !$result->num_rows) {
+        return false;
+    }
+
+    $otp = $result->fetch_assoc();
+    $otpId = (int)$otp['id'];
+
+    // Record an incorrect attempt without exceeding the limit.
+    if (!password_verify($code, $otp['code_hash'])) {
+        $update = $db->prepare(
+            'UPDATE otp_codes
+             SET attempts = attempts + 1
+             WHERE id = ?
+               AND used_at IS NULL
+               AND expires_at > NOW()
+               AND attempts < ?'
+        );
+
+        $update->bind_param('ii', $otpId, $maxAttempts);
+        $update->execute();
+
+        return false;
+    }
+
+    // Atomically consume the OTP so it cannot be reused.
+    $consume = $db->prepare(
+        'UPDATE otp_codes
+         SET used_at = NOW()
+         WHERE id = ?
+           AND used_at IS NULL
+           AND expires_at > NOW()
+           AND attempts < ?'
+    );
+
+    $consume->bind_param('ii', $otpId, $maxAttempts);
+    $consume->execute();
+
+    // Only one request can successfully consume this OTP.
+    return $consume->affected_rows === 1;
+}
+
 
 function passwordWasRecentlyUsed(mysqli $db, int $userId, string $candidate): bool {
     $current = $db->prepare('SELECT password FROM users WHERE id=?');
