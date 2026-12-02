@@ -1,100 +1,553 @@
-# Secured Allowance Monitoring System – XAMPP Installation and Testing
 
-## Installation
+# Secured Allowance Monitoring System
+### XAMPP Installation, Configuration, and Security Testing Guide
 
-1. Install XAMPP with Apache, MySQL, and PHP. Start **Apache** and **MySQL** in the XAMPP Control Panel.
-2. Copy the `secured_allowance` folder to `C:\xampp\htdocs\secured_allowance`.
-3. Open `http://localhost/phpmyadmin` and import `database.sql`, or create a database named `secured_allowance` with the SQL shown in that file.
-4. Open `backend/db_connect.php`. The supplied project keeps MySQL port **3307**. If your XAMPP MySQL is on the normal **3306**, change `$port = (int)(getenv('DB_PORT') ?: 3307);` to `3306`, or set `DB_PORT=3306` in the Apache/PHP environment.
-5. Browse to `http://localhost/secured_allowance/frontend/register.php`.
-6. The application automatically creates the security tables, adds the `age` and `birthdate` user fields, and seeds the administrator accounts on first request. No existing allowance/transaction tables are deleted.
-7. Configure Gmail SMTP using the instructions below before testing registration, login OTP, password reset, or security alerts.
+## 1. Project Overview
 
-## Gmail: direct OTP delivery
+The Secured Allowance Monitoring System is a PHP and MySQL web application designed to help users manage their allowance, expenses, budgets, and transaction history.
 
-The app now sends OTPs directly through Gmail SMTP. It does not use Mailpit. Gmail requires an **App Password** for SMTP; never put your normal Gmail password in the application.
+The system also implements authentication and security features such as email OTP verification, CAPTCHA, account lockout, password recovery, session protection, and administrator-only security monitoring.
 
-1. Sign in to the Google account `isntdar@gmail.com` and enable **2-Step Verification** at `https://myaccount.google.com/security`.
-2. Open `https://myaccount.google.com/apppasswords`, create an App Password named `AMS`, and copy the generated 16-character password.
-3. Open `backend/config_local.php` and replace `PASTE_YOUR_NEW_GMAIL_APP_PASSWORD_HERE` with the new 16-character App Password, without spaces. The file already contains:
+### Technologies Used
+
+- PHP
+- MySQL
+- HTML
+- CSS
+- JavaScript
+- XAMPP
+- Apache
+- phpMyAdmin
+- Git and GitHub
+
+---
+
+## 2. Installation Requirements
+
+Install the following software:
+
+- XAMPP with Apache, MySQL, and PHP
+- A modern web browser
+- Git (for development and version control)
+
+### Installation Steps
+
+1. Install and open XAMPP.
+2. Start Apache and MySQL using the XAMPP Control Panel.
+3. Copy the project folder named `secured_allowance` into:
+
+   `C:\xampp\htdocs\secured_allowance`
+
+4. Open phpMyAdmin:
+
+   `http://localhost/phpmyadmin`
+
+5. Create a database named:
+
+   `secured_allowance`
+
+6. Import the project's `database.sql` file.
+7. Open the database configuration file:
+
+   `backend/db_connect.php`
+
+8. Confirm that the MySQL port is set to `3307`:
+
+   ```php
+   $port = (int)(getenv('DB_PORT') ?: 3307);
+   ```
+
+   If your local MySQL server uses a different port, configure the correct port through your local environment.
+
+9. Open the registration page:
+
+   `http://localhost/secured_allowance/frontend/register.php`
+
+10. Configure Gmail SMTP before testing email verification, login OTP, password reset, and security alert notifications.
+
+**Important:** The project is configured to use MySQL port `3307`. Do not change it to `3306` unless your local MySQL server actually uses that port.
+
+---
+
+## 3. Gmail SMTP Configuration
+
+The system uses Gmail SMTP to deliver OTP verification codes, password reset links, and security notifications.
+
+### Configuration Steps
+
+1. Sign in to the Gmail account configured for the application.
+2. Enable Google 2-Step Verification.
+3. Generate a Google App Password.
+4. Open the local configuration file:
+
+   `backend/config_local.php`
+
+5. Configure the following settings using your own Gmail account and App Password:
+
    ```text
    MAIL_HOST=smtp.gmail.com
    MAIL_PORT=587
    MAIL_ENCRYPTION=tls
-   MAIL_USERNAME=isntdar@gmail.com
-   MAIL_PASSWORD=your-16-character-gmail-app-password
-   MAIL_FROM=isntdar@gmail.com
+   MAIL_USERNAME=your-gmail-address
+   MAIL_PASSWORD=your-gmail-app-password
+   MAIL_FROM=your-gmail-address
    MAIL_FROM_NAME=AMS Security
    ```
-4. Keep `config_local.php` private and never publish or commit it with a real password.
-5. Restart Apache after saving the file.
-6. Open `http://localhost/secured_allowance/frontend/register.php` and register with `isntdar@gmail.com`.
-7. After completing the three registration steps, the account is activated immediately and you are redirected to the login page.
-8. Log in using the new credentials. A login OTP will still be sent directly to the same Gmail inbox for secure sign-in.
-9. If no message arrives, check the Gmail Spam folder, confirm the App Password is correct, and use **Resend OTP** after the cooldown.
 
-## Registration flow
+6. Save the configuration file.
+7. Restart Apache.
+8. Test registration and login OTP delivery.
 
-Registration is a three-step form:
+### Security Reminders
 
-1. **Personal Info:** full name, age, and birthdate. The server checks that the age matches the birthdate and only accepts ages 13–120.
-2. **Account Details:** username, email, password, and password confirmation.
-3. **Authentication Questions:** three different recovery questions, privacy consent, and CAPTCHA.
+- Never use your normal Gmail password for SMTP.
+- Use a Google App Password.
+- Never upload `config_local.php` to GitHub.
+- Never include passwords, OTPs, reset tokens, or encryption keys in documentation.
+- Do not enable email-body logging on a public or production server.
 
-The form is only a guided UI; all required values are validated again by `backend/register_action.php`.
+The optional `MAIL_LOG_ENABLED=1` setting may write email contents to a local log file. Keep it disabled unless required for controlled local debugging.
 
-The PHP mailer uses native sockets with Gmail STARTTLS and requires no Composer package. The optional `MAIL_LOG_ENABLED=1` setting writes full email bodies (including OTPs and reset links) to `backend/logs/mail.log`; it is off by default and should never be enabled on a public/production server.
+---
 
-## Step-by-step security testing
+## 4. Registration Process
 
-1. **Registration and login OTP:** complete all three registration steps. Confirm the account redirects to login immediately, then confirm that a fresh OTP is still required after entering the correct credentials.
-2. **CAPTCHA:** use the visual CAPTCHA on login or registration. Click **Refresh** to receive a new challenge, then enter a wrong six-character CAPTCHA and confirm the request is rejected and the event appears in Security monitor.
-3. **Authentication questions:** in registration, select a question. Confirm that the same question is disabled in the other selectors; the backend also rejects duplicates if client-side controls are bypassed.
-4. **Login OTP:** enter the correct credentials and CAPTCHA. Copy the login OTP from the Gmail inbox, submit it once, then try the same code again; the second attempt must fail.
-5. **Account lockout:** enter an incorrect password three times. Confirm the account is locked for 15 seconds; after three more failures it is locked for 30 seconds, and after three further failures for 60 seconds and a security alert is written to `mail.log`.
-6. **Security alerts:** review the lockout alert and password-change alert in the Gmail inbox.
-7. **Forgot password:** use Forgot password, open the reset email in Gmail, follow its link, set a strong password, and confirm the token cannot be reused.
-8. **Change password:** while logged in, open Change password. Test a wrong current password, then a valid change. Confirm a password-change alert is recorded.
-9. **Read-only monitoring:** open Security monitor. Confirm events are visible and there are no edit/delete controls. Confirm the page fetches `admin_security_data.php` every 60 seconds. Run the CLI-only monitor from the application folder: `php scripts/monitor.php`. The `scripts/.htaccess` file blocks browser access.
-10. **CSRF:** submit a POST form after removing/changing its hidden `csrf` value. It must be rejected.
-11. **Input protection:** enter HTML such as `<script>alert(1)</script>` in a description/name. It must display as text, not execute.
-12. **Session protection:** log out, press Back, and open a protected page. It must redirect to login.
-13. **Original features:** after login OTP, add an allowance, add an expense, set a monthly budget, and confirm Dashboard and History still work.
+The registration form uses three steps.
 
-## Implemented protections (13)
+### Step 1: Personal Information
 
-1. Prepared statements; 2. password hashing with `password_hash`; 3. server-side validation; 4. output escaping against XSS; 5. CSRF tokens; 6. secure HttpOnly/SameSite session cookies; 7. session ID regeneration after OTP login; 8. CAPTCHA; 9. OTP hashing, expiry, attempt limit, and single use; 10. password reset tokens are hashed, time-limited, and single use; 11. account lockout and failed-attempt logging; 12. security alert email/logging; 13. authorization checks plus an audit trail and read-only dashboard.
+The user provides:
 
-## Notes
+- Full name
+- Age
+- Birthdate
 
-The original dashboard, transaction, history, and budget workflows remain in place. This upgrade adds security tables and pages; it does not delete existing records. For production, replace the local mail-log fallback with authenticated SMTP, move logs outside the web root, use HTTPS, and keep database credentials in environment variables.
+The server validates the submitted information and checks whether the age matches the birthdate.
 
-## Updated Final Project fixed settings
+The accepted age range is 13–120.
 
-This version uses the replacement values from Handout section 2.3: username length 6–20 characters; password minimum 8 characters; full-name field maximum 50 characters; Forgot Password becomes visible after 2 failed log-ins; tier 1 locks after the 3rd failure for 15 seconds, tier 2 after the next 3 failures for 30 seconds, and tier 3 after the next 3 failures for 60 seconds; OTP expires in 5 minutes; idle session timeout is 15 minutes; and the IP is blocked for repeated failures reaching 10 attempts within 10 minutes. Registration requires exactly 3 different questions from the seeded question bank, with hashed answers. The user must answer those questions before a reset link is issued.
+### Step 2: Account Details
 
-The seed table is intentionally not included. The database bootstrap seeds the same question bank for every installation.
+The user provides:
 
-## Admin security monitoring
+- Username
+- Email address
+- Password
+- Password confirmation
 
-The project now supports an `admin` role and an admin-only, read-only security dashboard at `frontend/admin_security.php`. It shows successful/failed log-ins, active locks and IP blocks, OTPs sent/failed, alert emails, the 24-hour failure chart, top IPs, script flags, and the latest 50 filtered events. The JSON endpoint is admin-protected and the dashboard polls it every 60 seconds.
+The system validates the username, email address, and password requirements.
 
-The supplied administrator account is pre-created for this project:
+### Step 3: Authentication Questions
 
-| Username | Email | Password | Role |
-|---|---|---|---|
-| `isntdar` | `isntdar@gmail.com` | `@May312005` | `admin` |
+The user must:
 
-This is the only seeded administrator account. The old `Darwin@gmail.com` administrator is removed by the database bootstrap. The account is email-verified and the normal OTP step still runs at login. Change the password after the first successful login. If you prefer to promote a different account, use:
+- Select exactly three different authentication questions.
+- Provide answers to the selected questions.
+- Accept the privacy consent.
+- Complete the CAPTCHA challenge.
+
+All important registration values are validated again by the backend. Client-side validation is not treated as a replacement for server-side validation.
+
+---
+
+## 5. Authentication and Account Security
+
+The system includes the following authentication features:
+
+### Email Verification
+
+Users must complete the required email verification process before normal login access is granted.
+
+### Login OTP
+
+After submitting valid login credentials and CAPTCHA, the user must enter the OTP delivered through the configured email account.
+
+The OTP is subject to expiration, attempt limits, and single-use validation.
+
+### Account Lockout
+
+Repeated incorrect login attempts trigger progressive account lockout.
+
+The configured lockout tiers are:
+
+- Tier 1: 15 seconds
+- Tier 2: 30 seconds
+- Tier 3: 60 seconds
+
+The system also records failed login activity.
+
+### Forgot Password
+
+The password recovery process requires the user to complete the configured authentication-question verification before a password reset link is issued.
+
+Reset tokens are hashed, time-limited, and single-use.
+
+### Change Password
+
+Logged-in users can change their passwords after providing the correct current password and satisfying the password requirements.
+
+The system also checks password history to prevent recent password reuse.
+
+---
+
+## 6. Implemented Security Protections
+
+The project includes the following security protection areas:
+
+1. Prepared SQL statements to reduce SQL injection risks.
+2. Password hashing using PHP password hashing functions.
+3. Server-side input validation.
+4. Output escaping to reduce Cross-Site Scripting (XSS) risks.
+5. CSRF token validation for protected requests.
+6. Secure, HttpOnly, and SameSite session cookie settings.
+7. Session ID regeneration after successful OTP authentication.
+8. CAPTCHA validation.
+9. OTP hashing, expiration, attempt limits, and single-use enforcement.
+10. Hashed password reset tokens with expiration and single-use enforcement.
+11. Account lockout and failed login tracking.
+12. Security alert notifications and event logging.
+13. Role-based authorization, audit logging, and a read-only administrator security dashboard.
+
+These protections should be tested against the actual application code before being considered fully verified.
+
+---
+
+## 7. Security Testing Procedures
+
+Perform these tests using local test accounts.
+
+### Test 1: Registration
+
+1. Open the registration page.
+2. Complete all three registration steps.
+3. Submit valid information.
+4. Confirm that invalid or missing information is rejected.
+
+### Test 2: CAPTCHA
+
+1. Open the registration or login page.
+2. Refresh the CAPTCHA challenge.
+3. Enter an incorrect CAPTCHA value.
+4. Confirm that the request is rejected.
+
+### Test 3: Authentication Questions
+
+1. Select three different questions.
+2. Attempt to select the same question more than once.
+3. Confirm that duplicate selections are prevented.
+4. Confirm that the backend rejects duplicate questions if client-side restrictions are bypassed.
+
+### Test 4: Login OTP
+
+1. Enter valid login credentials.
+2. Complete the CAPTCHA.
+3. Retrieve the OTP from the configured email inbox.
+4. Enter the OTP.
+5. Try submitting the same OTP again.
+6. Confirm that a previously used OTP cannot be reused.
+
+### Test 5: Account Lockout
+
+1. Enter an incorrect password repeatedly.
+2. Confirm that the configured progressive lockout is applied.
+3. Check whether the failed attempts are recorded.
+4. Confirm that the appropriate security alert is generated.
+
+### Test 6: Forgot Password
+
+1. Open the Forgot Password page.
+2. Enter the registered account information.
+3. Complete authentication-question verification.
+4. Retrieve the reset link from the configured email inbox.
+5. Set a new valid password.
+6. Confirm that the reset token cannot be reused.
+
+### Test 7: Change Password
+
+1. Log in to a test account.
+2. Open the Change Password page.
+3. Enter an incorrect current password.
+4. Confirm that the change is rejected.
+5. Enter the correct current password and a valid new password.
+6. Confirm that the password-change event is recorded.
+
+### Test 8: Security Monitoring
+
+1. Log in using an authorized administrator account.
+2. Open `frontend/admin_security.php`.
+3. Review the security events and monitoring information.
+4. Confirm that normal users cannot access the administrator dashboard.
+5. Confirm that the dashboard does not provide event edit or delete controls.
+6. Verify that the dashboard requests updated monitoring data every 60 seconds.
+
+### Test 9: CSRF Protection
+
+1. Open a protected form.
+2. Submit a request with a missing or invalid CSRF token.
+3. Confirm that the server rejects the request.
+
+### Test 10: XSS Protection
+
+1. Enter test HTML or JavaScript into a text field.
+2. Submit the form.
+3. Open the resulting page.
+4. Confirm that the submitted content is displayed safely as text rather than executed.
+
+### Test 11: Session Protection
+
+1. Log in successfully.
+2. Log out.
+3. Press the browser Back button.
+4. Attempt to access a protected page.
+5. Confirm that the user must authenticate again.
+
+### Test 12: Allowance and Expense Features
+
+1. Log in to a normal user account.
+2. Add an allowance record.
+3. Add an expense record.
+4. Set a monthly budget.
+5. Review the Dashboard and History pages.
+6. Confirm that the records are displayed correctly.
+
+### Test 13: Monitoring Script
+
+Run the monitoring script from the project directory using the command:
+
+```bash
+php scripts/monitor.php
+```
+
+The monitoring script is intended for command-line execution. Browser access to the scripts directory is restricted through its access-control configuration.
+
+---
+
+## 8. Administrator Security Monitoring
+
+The project provides an administrator-only, read-only security dashboard at:
+
+`frontend/admin_security.php`
+
+The dashboard is designed to display security information such as:
+
+- Successful and failed login activity
+- Active account locks
+- Active IP blocks
+- OTP activity
+- Security alert emails
+- Failed login statistics
+- Top IP addresses
+- Security script flags
+- Recent security events
+
+The dashboard uses an administrator-protected JSON endpoint and periodically refreshes its displayed information.
+
+### Administrator Account
+
+Administrator credentials are intentionally not included in this README.
+
+Use the administrator account configured for your local installation. Change any default password before using the system.
+
+### Promoting a Verified Account to Administrator
+
+If administrator access must be assigned to another verified account, an authorized database administrator may run:
 
 ```sql
 USE secured_allowance;
-UPDATE users SET role = 'admin' WHERE email = 'your-verified-email@example.com';
+
+UPDATE users
+SET role = 'admin'
+WHERE email = 'your-verified-email@example.com';
 ```
 
-Log in again with that account and complete the OTP. Admin accounts are routed automatically to the security monitor. Non-admin users who manually open the admin page are redirected to the normal dashboard.
+Replace the example email with the intended verified account.
 
+After changing the role, log in again and complete OTP verification.
 
-## GitHub Submission
+Non-administrator users should not be able to access administrator-only monitoring features.
 
-Local configuration files and sensitive email logs are excluded from version control.
+---
+
+## 9. Database Information
+
+The project uses a MySQL database named:
+
+`secured_allowance`
+
+The database includes tables for account information, authentication, security monitoring, allowance records, budgets, and transactions.
+
+Important table names include:
+
+- `users`
+- `user_security_questions`
+- `account_security`
+- `otp_codes`
+- `password_resets`
+- `security_events`
+- `ip_security`
+- `security_questions`
+- `security_flags`
+- `password_history`
+- `budgets`
+- `transactions`
+
+The project may initialize or update required security-related database structures during application setup.
+
+Always create a database backup before making changes to an existing database.
+
+---
+
+## 10. Fixed Project Settings
+
+The project uses the following configured values:
+
+| Setting | Configured Value |
+|---|---|
+| Minimum username length | 6 characters |
+| Maximum username length | 20 characters |
+| Minimum password length | 8 characters |
+| Maximum full-name length | 50 characters |
+| Forgot Password visibility | After 2 failed logins |
+| First lockout tier | 3rd failure – 15 seconds |
+| Second lockout tier | Next 3 failures – 30 seconds |
+| Third lockout tier | Next 3 failures – 60 seconds |
+| OTP expiration | 5 minutes |
+| Idle session timeout | 15 minutes |
+| IP failure threshold | 10 attempts within 10 minutes |
+| Authentication questions | Exactly 3 different questions |
+
+These values should remain consistent with the actual project configuration and the applicable handout requirements.
+
+---
+
+## 11. Privacy and Data Protection
+
+The system processes personal and account-related information, including:
+
+- Full name
+- Age and birthdate
+- Username
+- Email address
+- Password credentials
+- Authentication-question answers
+- IP address and user-agent information
+- Allowance records
+- Expense records
+- Budget records
+- Security events
+
+The application uses authentication controls, password hashing, validation, access restrictions, and security logging to protect user information.
+
+Users should be informed about the collection and purpose of their information through the application's privacy consent process.
+
+The project should be handled in accordance with the Philippine Data Privacy Act of 2012 (Republic Act No. 10173).
+
+---
+
+## 12. GitHub Submission and Version Control
+
+The project uses Git and GitHub for source-code version control.
+
+The repository contains the application source code, database setup files, documentation, and project configuration examples.
+
+### Files That Must Remain Private
+
+Do not commit files containing:
+
+- Real Gmail App Passwords
+- Database production credentials
+- OTP values
+- Password reset tokens
+- Encryption keys
+- Private email logs
+- Other sensitive local configuration values
+
+The local configuration file `backend/config_local.php` and sensitive application logs should remain excluded from version control.
+
+A sample configuration file may be provided to explain the required environment settings without exposing real credentials.
+
+### Commit Guidelines
+
+Every commit should represent an actual development improvement, correction, or documentation update.
+
+Use clear commit messages that describe the changes made.
+
+Example:
+
+```bash
+git add README_XAMPP.md
+git commit -m "Improve README setup and security documentation"
+git push origin main
+```
+
+Do not create empty or misleading commits.
+
+---
+
+## 13. Troubleshooting
+
+### Apache Does Not Start
+
+- Check whether another application is using Apache's configured ports.
+- Review the XAMPP Apache error log.
+- Confirm that the Apache configuration is valid.
+
+### MySQL Connection Failed
+
+- Confirm that MySQL is running in XAMPP.
+- Check the database name.
+- Confirm that the configured MySQL port matches the running server.
+- This project uses port `3307` by default.
+
+### OTP Email Is Not Received
+
+- Check the Spam folder.
+- Verify the Gmail SMTP username.
+- Verify the Gmail App Password.
+- Confirm that STARTTLS and port `587` are configured.
+- Restart Apache after changing local configuration.
+
+### Database or Table Errors
+
+- Confirm that `database.sql` was imported.
+- Check the database connection settings.
+- Review the PHP and MySQL error logs.
+- Back up existing records before attempting database repairs.
+
+---
+
+## 14. Production Deployment Notes
+
+This project is configured for local development and testing using XAMPP.
+
+Before public deployment:
+
+- Use HTTPS.
+- Store credentials in secure environment variables.
+- Keep private configuration files outside public access.
+- Protect application logs and database backups.
+- Disable sensitive email-body logging.
+- Review database permissions.
+- Verify all security controls.
+- Use secure production email configuration.
+- Perform functional and security testing.
+
+Do not use the local development configuration as a production deployment setup.
+
+---
+
+## 15. Project Repository
+
+**Project Name:** Secured Allowance Monitoring System
+
+**GitHub Repository:**
+
+https://github.com/darwinkarlmorano-jpg/secured_allowance
+
+**Development Environment:** PHP, MySQL, HTML, CSS, JavaScript, XAMPP, Apache, and phpMyAdmin.
+
+**Database Port:** 3307
+
+---
+
+## End of Documentation
