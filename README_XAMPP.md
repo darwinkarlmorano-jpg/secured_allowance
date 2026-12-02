@@ -93,3 +93,8 @@ UPDATE users SET role = 'admin' WHERE email = 'your-verified-email@example.com';
 ```
 
 Log in again with that account and complete the OTP. Admin accounts are routed automatically to the security monitor. Non-admin users who manually open the admin page are redirected to the normal dashboard.
+
+
+## GitHub Submission
+
+Local configuration files and sensitive email logs are excluded from version control.
