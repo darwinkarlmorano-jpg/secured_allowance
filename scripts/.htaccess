@@ -1,0 +1,2 @@
+# The monitoring script is for CLI use only; never expose it through Apache.
+Require all denied
