@@ -63,8 +63,67 @@ function recordFailedLogin(mysqli $db, string $email): int { $s = $db->prepare('
 function shouldLockout(int $attempts): bool { return $attempts >= 3 && $attempts % 3 === 0; }
 function lockoutSeconds(int $attempts): int { if ($attempts >= 9) return LOCKOUT_TIER3_SECONDS; if ($attempts >= 6) return LOCKOUT_TIER2_SECONDS; return LOCKOUT_TIER1_SECONDS; }
 function lockAccount(mysqli $db, string $email, int $seconds): void { $s = $db->prepare('UPDATE account_security SET locked_until=DATE_ADD(NOW(),INTERVAL ? SECOND) WHERE email=?'); $s->bind_param('is', $seconds, $email); $s->execute(); }
-function isIpBlocked(mysqli $db): bool { $ip = clientIp(); $s = $db->prepare('SELECT blocked_until FROM ip_security WHERE ip_address=?'); $s->bind_param('s', $ip); $s->execute(); $r = $s->get_result(); if (!$r->num_rows) return false; $x = $r->fetch_assoc(); return !empty($x['blocked_until']) && strtotime($x['blocked_until']) > time(); }
-function recordIpFailure(mysqli $db): int { $ip = clientIp(); $s = $db->prepare('SELECT failed_attempts,window_started_at FROM ip_security WHERE ip_address=?'); $s->bind_param('s', $ip); $s->execute(); $r = $s->get_result(); if ($r->num_rows) { $x = $r->fetch_assoc(); if (strtotime($x['window_started_at']) < time() - (IP_WINDOW_MINUTES * 60)) { $n = 1; $u = $db->prepare('UPDATE ip_security SET failed_attempts=?,window_started_at=NOW(),blocked_until=NULL WHERE ip_address=?'); $u->bind_param('is', $n, $ip); $u->execute(); return $n; } $u = $db->prepare('UPDATE ip_security SET failed_attempts=failed_attempts+1 WHERE ip_address=?'); $u->bind_param('s', $ip); $u->execute(); } else { $u = $db->prepare('INSERT INTO ip_security(ip_address,failed_attempts) VALUES(?,1)'); $u->bind_param('s', $ip); $u->execute(); } $s = $db->prepare('SELECT failed_attempts FROM ip_security WHERE ip_address=?'); $s->bind_param('s', $ip); $s->execute(); return (int)$s->get_result()->fetch_assoc()['failed_attempts']; }
+
+function isIpBlocked(mysqli $db): bool {
+    $ip = clientIp();
+
+    $s = $db->prepare(
+        'SELECT (blocked_until IS NOT NULL AND blocked_until > NOW()) AS is_blocked
+         FROM ip_security
+         WHERE ip_address = ?'
+    );
+
+    $s->bind_param('s', $ip);
+    $s->execute();
+
+    $result = $s->get_result();
+
+    if (!$result || !$result->num_rows) {
+        return false;
+    }
+
+    return (bool)$result->fetch_assoc()['is_blocked'];
+}
+
+function recordIpFailure(mysqli $db): int {
+    $ip = clientIp();
+
+    $windowMinutes = IP_WINDOW_MINUTES;
+
+    $sql = "INSERT INTO ip_security
+                (ip_address, failed_attempts, window_started_at, blocked_until)
+            VALUES (?, 1, NOW(), NULL)
+            ON DUPLICATE KEY UPDATE
+                blocked_until = IF(
+                    window_started_at <= DATE_SUB(NOW(), INTERVAL {$windowMinutes} MINUTE),
+                    NULL,
+                    blocked_until
+                ),
+                failed_attempts = IF(
+                    window_started_at <= DATE_SUB(NOW(), INTERVAL {$windowMinutes} MINUTE),
+                    1,
+                    failed_attempts + 1
+                ),
+                window_started_at = IF(
+                    window_started_at <= DATE_SUB(NOW(), INTERVAL {$windowMinutes} MINUTE),
+                    NOW(),
+                    window_started_at
+                )";
+
+    $s = $db->prepare($sql);
+    $s->bind_param('s', $ip);
+    $s->execute();
+
+    $check = $db->prepare(
+        'SELECT failed_attempts FROM ip_security WHERE ip_address = ?'
+    );
+
+    $check->bind_param('s', $ip);
+    $check->execute();
+
+    return (int)$check->get_result()->fetch_assoc()['failed_attempts'];
+}
+
 function blockIp(mysqli $db): void { $ip = clientIp(); $s = $db->prepare('UPDATE ip_security SET blocked_until=DATE_ADD(NOW(),INTERVAL ? SECOND) WHERE ip_address=?'); $sec = IP_BLOCK_SECONDS; $s->bind_param('is', $sec, $ip); $s->execute(); }
 function captcha(string $scope = 'login'): string {
     $key = 'captcha_' . $scope;
