@@ -7,7 +7,12 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !checkCsrf()) {
     redirectTo('../frontend/register.php');
 }
 
-$name = trim($_POST['full_name'] ?? '');
+$name = trim((string)($_POST['full_name'] ?? ''));
+$nameLength = preg_match_all('/./us', $name);
+$validName = $nameLength !== false
+    && $nameLength >= 1
+    && $nameLength <= MAX_NAME_LENGTH
+    && preg_match('/^[\p{L}\p{M}][\p{L}\p{M}\p{Zs}.\'’\-]*$/u', $name) === 1;
 $age = filter_var($_POST['age'] ?? null, FILTER_VALIDATE_INT);
 $birthdate = trim($_POST['birthdate'] ?? '');
 $username = strtolower(trim($_POST['username'] ?? ''));
@@ -32,8 +37,8 @@ if (!$privacyConsent) {
     $error = 'Invalid CAPTCHA. Please enter the displayed code.';
 }
 
-if ($error === '' && ($name === '' || strlen($name) > MAX_NAME_LENGTH || !filter_var($email, FILTER_VALIDATE_EMAIL))) {
-    $error = 'Name must be 1-50 characters and email must be valid.';
+if ($error === '' && (!$validName || strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL))) {
+    $error = 'Full name must contain 1-50 valid characters and email must be valid.';
 } elseif ($error === '' && (!$validBirthdate || $birthDateObject > $today || $calculatedAge < 13 || $calculatedAge > 120 || !is_int($age) || $age < 13 || $age > 120 || $age !== $calculatedAge)) {
     $error = 'Enter a valid birthdate and age between 13 and 120 that match each other.';
 } elseif ($error === '' && (strlen($username) < MIN_USERNAME_LENGTH || strlen($username) > MAX_USERNAME_LENGTH || !preg_match('/^[a-z0-9._]+$/', $username))) {
