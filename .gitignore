@@ -1,4 +1,4 @@
 backend/config_local.php
-backend/logs/*
+backend/logs/mail.log
 !backend/logs/.htaccess
 .env
